@@ -1,4 +1,5 @@
 import io
+import re
 import wave
 import lameenc
 import streamlit as st
@@ -98,6 +99,20 @@ def split_text(text, limit=MAX_CHARS):
     return chunks
 
 
+def format_api_error(err):
+    """Return a clean, user-friendly message for quota/rate-limit errors."""
+    msg = str(err)
+    if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+        retry_match = re.search(r"retry in ([^\.\n]+)", msg, re.IGNORECASE)
+        retry_txt = f" Please try again in **{retry_match.group(1)}**." if retry_match else ""
+        return (
+            "Daily free quota reached (10 voice requests/day on the Gemini Free Tier)."
+            f"{retry_txt} You can still play or download your previous audio below, "
+            "or switch to a different Gemini API key in Streamlit Secrets."
+        )
+    return f"Audio generation failed: {err}"
+
+
 def speak(client, text, voice_id, style_desc, speed=1.0, pitch=1.0):
     tuning = (
         f" Speaking pace: {speed:.2f}x relative to normal. "
@@ -157,15 +172,17 @@ def generate_audio(script_text, api_key, voice_id, style_name, speed, pitch):
     )
     parts = []
     bar = st.progress(0.0, "Generating voice...")
-    for i, chunk in enumerate(chunks):
-        bar.progress(i / len(chunks), f"Part {i + 1} of {len(chunks)}...")
-        parts.append(
-            speak(client, chunk, voice_id, STYLES[style_name], speed, pitch)
-        )
+    try:
+        for i, chunk in enumerate(chunks):
+            bar.progress(i / len(chunks), f"Part {i + 1} of {len(chunks)}...")
+            parts.append(
+                speak(client, chunk, voice_id, STYLES[style_name], speed, pitch)
+            )
+    finally:
+        bar.empty()
     pcm = b"".join(parts)
     st.session_state.mp3 = to_mp3(pcm)
     st.session_state.wav = to_wav(pcm)
-    bar.empty()
     return True
 
 
@@ -518,7 +535,7 @@ with right_col:
             ):
                 st.toast("Audio ready!", icon="✅")
         except Exception as err:
-            st.error(f"Audio generation failed: {err}")
+            st.warning(format_api_error(err))
 
     st.markdown("</div>", unsafe_allow_html=True)
 
