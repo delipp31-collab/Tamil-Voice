@@ -1,3 +1,5 @@
 streamlit
+edge-tts
+gTTS
 google-genai
 lameenc
