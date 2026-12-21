@@ -1,4 +1,3 @@
-fastapi
-uvicorn
-edge-tts
-python-multipart
+streamlit
+google-genai
+lameenc
